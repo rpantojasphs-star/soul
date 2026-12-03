@@ -11,7 +11,7 @@ import { networkInterfaces } from "node:os";
 import { randomBytes } from "node:crypto";
 import icon256 from "./icon-256.png" with { type: "file" };
 
-const VERSION = "3.4.4";
+const VERSION = "3.5.0";
 const APPDATA = process.env.APPDATA || join(process.env.HOME || ".", ".config");
 const args = process.argv.slice(2);
 const BACKGROUND = args.includes("--background");
@@ -497,6 +497,33 @@ const avInfoCache = new Map<string, { at: number; v: any }>();
 // avatars. Off until you turn it on — it sends the avatar's name to that website.
 const AVDB_DEFAULT = "https://api.avtrdb.com/v2/avatar/search/vrcx";
 function avdbCfg() { try { return { enabled: false, url: AVDB_DEFAULT, ...JSON.parse(scfg("avdb") || "{}") }; } catch { return { enabled: false, url: AVDB_DEFAULT }; } }
+// search public avatars by name (or creator) in the avatar database
+const avSearchCache = new Map<string, { at: number; v: any }>();
+async function avdbSearch(q: string) {
+  const c = avdbCfg(); if (!c.enabled) return { needsDb: true, results: [] };
+  q = q.trim().slice(0, 64); if (q.length < 2) return { results: [] };
+  const hit = avSearchCache.get(q.toLowerCase()); if (hit && Date.now() - hit.at < 10 * 60_000) return hit.v;
+  const urls = String(c.url || AVDB_DEFAULT).split(/[\s,]+/).filter((u) => /^(https:\/\/|http:\/\/127\.0\.0\.1[:/])/.test(u)).slice(0, 3);
+  const seen = new Set<string>(), results: any[] = []; let error = "", source = "";
+  for (const base of urls) {
+    try {
+      const r = await fetch(`${base}${base.includes("?") ? "&" : "?"}search=${encodeURIComponent(q)}&n=120`, { headers: { "User-Agent": UA, Accept: "application/json" }, signal: AbortSignal.timeout(10000) });
+      if (!r.ok) { error = `${new URL(base).host} said ${r.status}`; continue; }
+      const j: any = await r.json(); const list: any[] = Array.isArray(j) ? j : j.avatars || j.data || [];
+      source = source || new URL(base).host;
+      for (const a of list) {
+        if (!/^avtr_[0-9a-f-]{36}$/.test(a?.id || "") || seen.has(a.id) || a.releaseStatus === "private") continue;
+        seen.add(a.id);
+        results.push({ id: a.id, name: String(a.name || "").slice(0, 100), author: String(a.authorName || "").slice(0, 60), authorId: /^usr_/.test(a.authorId || "") ? a.authorId : "",
+          thumb: a.thumbnailImageUrl || a.imageUrl || "", image: a.imageUrl || a.thumbnailImageUrl || "", description: String(a.description || "").slice(0, 200),
+          platforms: Array.isArray(a.unityPackages) ? [...new Set(a.unityPackages.map((u: any) => u.platform))] : Array.isArray(a.platforms) ? a.platforms : [], updated: a.updated_at || a.updatedAt || "" });
+      }
+    } catch { error = "The avatar database didn't answer"; }
+  }
+  const v = { results: results.slice(0, 120), source, error: results.length ? "" : error };
+  if (results.length) avSearchCache.set(q.toLowerCase(), { at: Date.now(), v });
+  return v;
+}
 async function avdbFind(name: string, fid: string, authorId: string) {
   const c = avdbCfg(); if (!c.enabled || !name) return { id: "", tried: false };
   const urls = String(c.url || AVDB_DEFAULT).split(/[\s,]+/).filter((u) => /^(https:\/\/|http:\/\/127\.0\.0\.1[:/])/.test(u)).slice(0, 3);
@@ -1080,6 +1107,35 @@ function whereAmI() {
   return { inWorld: true, location: l.location, worldId: wid, worldName: logState.worldName || worldName(wid), since: iso(l.at), players, sameWorld, world: worldInfoCache.get(wid) || null };
 }
 const worldInfoCache = new Map<string, any>();
+// ---------- lobby: everyone in your instance, with their pictures ----------
+const lobbyInfo = new Map<string, { at: number; pic: string; trust: string; pronouns: string; statusText: string }>();
+const lobbyQueue = new Set<string>(); let lobbyBusy = false;
+async function lobbyFetch() {
+  if (lobbyBusy || !session.auth) return; lobbyBusy = true;
+  try {
+    for (const id of [...lobbyQueue].slice(0, 30)) {
+      lobbyQueue.delete(id);
+      const r = await vrc(`users/${id}`);
+      if (r.status === 200) lobbyInfo.set(id, { at: Date.now(), pic: r.body.profilePicOverrideThumbnail || r.body.userIcon || r.body.currentAvatarThumbnailImageUrl || "", trust: trustOf(r.body.tags), pronouns: r.body.pronouns || "", statusText: r.body.statusDescription || "" });
+      else lobbyInfo.set(id, { at: Date.now(), pic: "", trust: "", pronouns: "", statusText: "" });
+      await Bun.sleep(350); // stay well inside VRChat's rate limits
+    }
+  } catch (e) { logErr(e); } finally { lobbyBusy = false; if (lobbyQueue.size) setTimeout(lobbyFetch, 1000); else bump(); }
+}
+function lobby() {
+  const w: any = whereAmI();
+  if (!w.inWorld) return w;
+  const fl = new Map(friends().map((f: any) => [f.id, f]));
+  const players = w.players.map((p: any) => {
+    const f: any = fl.get(p.id), info = lobbyInfo.get(p.id);
+    if (!f && p.id && (!info || Date.now() - info.at > 6 * 3600_000)) lobbyQueue.add(p.id);
+    return { ...p, pic: f?.thumb || info?.pic || "", trust: f?.trust || info?.trust || "", statusText: f?.statusText || info?.statusText || "", pronouns: info?.pronouns || "", status: f?.status || "" };
+  });
+  if (lobbyQueue.size) setTimeout(lobbyFetch, 50);
+  const left = (sdb.query("SELECT display_name AS name, user_id AS id, created_at AS at, time FROM gamelog_join_leave WHERE location = ? AND type = 'OnPlayerLeft' AND created_at >= ? ORDER BY id DESC LIMIT 15").all(w.location, w.since) as any[])
+    .filter((x) => !logState.players.has(x.id || x.name) && x.id !== ME);
+  return { ...w, players, left, here: players.length + 1, capacity: w.world?.capacity || 0 };
+}
 function mapWorld(w: any) {
   return { id: w.id, name: w.name, author: w.authorName, authorId: w.authorId, thumb: w.thumbnailImageUrl, image: w.imageUrl, capacity: w.capacity, occupants: w.occupants ?? (w.publicOccupants || 0) + (w.privateOccupants || 0),
     favorites: w.favorites, visits: w.visits, description: w.description || "", tags: (w.tags || []).filter((t: string) => t.startsWith("author_tag_")).map((t: string) => t.slice(11)),
@@ -1153,10 +1209,10 @@ function toCsv(rows: any[]) {
 // ===================================================================================
 // VR — SteamVR overlay (wrist panel + alert popups), XSOverlay and OVR Toolkit alerts
 // ===================================================================================
-const VR_DEFAULTS = { enabled: true, hand: "left", wrist: true, hud: true, xso: false, ovrt: false };
+const VR_DEFAULTS = { enabled: true, hand: "left", wrist: true, hud: true, xso: false, ovrt: false, clickable: true };
 function vrCfg(): typeof VR_DEFAULTS { try { return { ...VR_DEFAULTS, ...JSON.parse(scfg("vr") || "{}") }; } catch { return { ...VR_DEFAULTS }; } }
 let PORT = 7317, steamvr = false, overlayProc: any = null, overlayExit = "";
-const frames: Record<string, { buf: Uint8Array; w: number; h: number; ver: number; until: number }> = {};
+const frames: Record<string, { buf: Uint8Array; w: number; h: number; ver: number; until: number; hits?: any[] }> = {};
 let frameVer = 0;
 const IS_DEV = /bun(\.exe)?$/i.test(process.execPath);
 // ---------- VRChat cache ----------
@@ -1262,7 +1318,7 @@ function vrAlert(a: any) {
 // ===================================================================================
 // PHONE VIEW — Soul on your phone over your home Wi-Fi, protected by a secret link
 // ===================================================================================
-const PHONE_BLOCKED = new Set(["/api/vrccache", "/api/update", "/api/quit", "/api/backup", "/api/startup", "/api/phone", "/api/vrc/logout"]);
+const PHONE_BLOCKED = new Set(["/api/overlay/click", "/api/overlay/frame", "/api/vrccache", "/api/update", "/api/quit", "/api/backup", "/api/startup", "/api/phone", "/api/vrc/logout"]);
 function phoneCfg(): { enabled: boolean; key: string } {
   let c: any = {}; try { c = JSON.parse(scfg("phone") || "{}"); } catch {}
   if (!c.key) { c.key = randomBytes(18).toString("base64url"); setScfg("phone", JSON.stringify(c)); }
@@ -1463,7 +1519,7 @@ function handle(req: Request, server?: any): Response | Promise<Response> | unde
     if (p === "/api/vrc/logout" && req.method === "POST") {
       return vrc("logout", { method: "PUT" }).catch(() => null).then(() => { closePipeline(); session = {}; saveSession(); vrcUser = null; live = null; liveVer++; return json({ ok: true }); });
     }
-    if (p === "/api/vrc/boop" && req.method === "POST") return req.json().then(({ userId, emojiId }: any) => sendBoop(userId, emojiId)).then(json);
+    if (p === "/api/vrc/boop" && req.method === "POST") return req.json().then(({ userId, emojiId }: any) => { setScfg("lastpoke", typeof emojiId === "string" && /^(default_\w+|file_[0-9a-f-]{36})$/.test(emojiId) ? emojiId : ""); return sendBoop(userId, emojiId); }).then(json);
     if (p === "/api/vrc/emojis") {
       return Promise.all([vrc("files?n=100&tag=emoji"), vrc("files?n=100&tag=emojianimated")]).then(([a, b]) => ({ status: 200, body: [...(Array.isArray(a.body) ? a.body : []), ...(Array.isArray(b.body) ? b.body : [])].sort((x: any, y: any) => (x.created_at < y.created_at ? 1 : -1)) })).then((r) => json(Array.isArray(r.body) ? r.body.map((f: any) => {
         const v = f.versions?.[f.versions.length - 1]; if (!v?.file?.url) return null;
@@ -1515,6 +1571,7 @@ function handle(req: Request, server?: any): Response | Promise<Response> | unde
       if (b.open && process.platform === "win32") { try { Bun.spawn(["explorer.exe", existsSync(cacheDir()) ? cacheDir() : LOG_DIR]); } catch {} }
       return json({ ok: true });
     });
+    if (p === "/api/avatars/search") return avdbSearch(s.get("q") || "").then(json);
     if (p === "/api/avdb" && req.method === "GET") return json(avdbCfg());
     if (p === "/api/avdb" && req.method === "POST") return req.json().then((b: any) => {
       const c = { ...avdbCfg(), ...(b.enabled !== undefined ? { enabled: !!b.enabled } : {}), ...(typeof b.url === "string" ? { url: b.url.trim() || AVDB_DEFAULT } : {}) };
@@ -1691,6 +1748,7 @@ function handle(req: Request, server?: any): Response | Promise<Response> | unde
     if (p === "/api/startup" && req.method === "GET") return json({ supported: process.platform === "win32", on: startupOn() });
     if (p === "/api/startup" && req.method === "POST") return req.json().then(({ on }: any) => json({ ok: setStartup(!!on), on: startupOn() }));
     // ---------- where you are / worlds / groups / photos / mutuals / backup ----------
+    if (p === "/api/lobby") { const w: any = lobby(); if (w.inWorld && !w.world && session.auth) worldDetails(w.worldId).catch(() => {}); return json(w); }
     if (p === "/api/where") { const w: any = whereAmI(); if (w.inWorld && !w.world && session.auth) worldDetails(w.worldId).catch(() => {}); return json(w); }
     if (p === "/api/vrc/messages") { const t = ["message", "request", "response", "requestResponse"].includes(s.get("type") || "") ? s.get("type") : "message";
       return vrc(`message/${ME}/${t}`).then((r) => json(Array.isArray(r.body) ? r.body.map((m: any) => ({ slot: m.slot, message: m.message })).sort((a: any, b: any) => a.slot - b.slot) : [])); }
@@ -1760,14 +1818,31 @@ function handle(req: Request, server?: any): Response | Promise<Response> | unde
     if (p === "/api/overlay/cfg") return json(vrCfg());
     if (p === "/api/overlay/frame" && req.method === "POST") {
       const which = req.headers.get("x-which") === "hud" ? "hud" : "wrist", w = +(req.headers.get("x-w") || 0), h = +(req.headers.get("x-h") || 0), show = +(req.headers.get("x-show-ms") || 0);
-      return req.arrayBuffer().then((b) => { if (w > 0 && h > 0 && w <= 2048 && h <= 2048 && b.byteLength === w * h * 4) frames[which] = { buf: new Uint8Array(b), w, h, ver: ++frameVer, until: show ? Date.now() + show : 0 }; return json({ ok: true }); });
+      let hits: any[] = []; try { hits = (JSON.parse(req.headers.get("x-hits") || "[]") as any[]).slice(0, 8).filter((x) => [x.x, x.y, x.w, x.h].every((n) => typeof n === "number") && ["poke", "close"].includes(x.act)); } catch {}
+      return req.arrayBuffer().then((b) => { if (w > 0 && h > 0 && w <= 2048 && h <= 2048 && b.byteLength === w * h * 4) frames[which] = { buf: new Uint8Array(b), w, h, ver: ++frameVer, until: show ? Date.now() + show : 0, hits }; return json({ ok: true }); });
     }
     if (p === "/api/overlay/frame") {
       const f = frames[s.get("which") === "hud" ? "hud" : "wrist"];
       if (!f) return new Response(null, { status: 204 });
       if (f.ver <= +(s.get("since") ?? -1)) return new Response(null, { status: 304 });
-      return new Response(f.buf, { headers: { "x-w": String(f.w), "x-h": String(f.h), "x-ver": String(f.ver), "x-until": String(f.until) } });
+      return new Response(f.buf, { headers: { "x-w": String(f.w), "x-h": String(f.h), "x-ver": String(f.ver), "x-until": String(f.until), "x-click": f.hits?.length && vrCfg().clickable !== false ? "1" : "0" } });
     }
+    // a laser click on the VR alert pop-up
+    if (p === "/api/overlay/click" && req.method === "POST") return req.json().then(async ({ which, x, y }: any) => {
+      const f = frames[which === "hud" ? "hud" : "wrist"];
+      if (!f || (f.until && Date.now() > f.until + 1500)) return json({ ok: false });
+      const hit = (f.hits || []).find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+      if (!hit) return json({ ok: false });
+      const hide = () => { f.until = Date.now(); f.hits = []; f.ver = ++frameVer; };
+      if (hit.act === "close") { hide(); return json({ ok: true }); }
+      if (hit.act === "poke") {
+        const r: any = await sendBoop(hit.uid, scfg("lastpoke") || undefined);
+        hide();
+        try { SERVER?.publish("alerts", JSON.stringify({ type: "vrclick", act: "poke", ok: !!r.ok, name: String(hit.name || ""), error: r.error || "" })); } catch {}
+        return json(r);
+      }
+      return json({ ok: false });
+    });
     if (p === "/api/vr/test" && req.method === "POST") { vrAlert({ title: "Soul VR alerts are working 👻", body: "This is what alerts look like in VR." }); pushAlert({ kind: "test", title: "Soul VR alerts are working 👻", body: "This is what alerts look like in VR.", img: "" }); return json({ ok: true }); }
     if (p === "/api/alerts" && req.method === "GET") return json({ settings: alertCfg(), recent: recentAlerts });
     if (p === "/api/alerts" && req.method === "POST") return req.json().then((v: any) => { const c = { ...alertCfg(), ...v }; setScfg("alerts", JSON.stringify(c)); return json({ ok: true, settings: c }); });

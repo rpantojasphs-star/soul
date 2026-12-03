@@ -14,6 +14,9 @@ Once installed, Soul updates itself from here.
 - **Alerts** — favorites coming online, pokes, invites, friend requests (in-app, Windows and VR)
 - **Pokes** with any emoji, plus custom emoji uploads (VRC+)
 - **Invites** with saved messages, **friend requests**, **status**, **notes**
+- **Lobby** — everyone in your VRChat instance, with poke / add friend
+- **Avatar search** — search public avatars, wear or favorite them
+- **VR pop-up** — see where a friend is and poke them with your controller laser
 - **Messages** — send friends short messages even when you're not in VRChat or muted
 - **People search** — find anyone, see who's already your friend, add / cancel / accept / unfriend
 - **Edit your profile** — status, bio, pronouns, links and (VRC+) profile picture

@@ -2,7 +2,7 @@ SOUL  -  a fast, themeable VRChat companion
 ===========================================
 
 HOW TO INSTALL
-1. Run Soul-Setup-3.4.4.exe. It installs Soul for just you (no admin needed),
+1. Run Soul-Setup-3.5.0.exe. It installs Soul for just you (no admin needed),
    adds Start menu and desktop shortcuts, and an uninstaller in Windows'
    "Installed apps". Your history and settings are always kept.
    Windows may show "Windows protected your PC" because the app isn't signed:
@@ -38,6 +38,24 @@ FAVORITES
 
 FRIEND REQUESTS
 - Notifications -> Friend requests: Accept or Decline right in Soul.
+
+LOBBY
+- The Lobby page shows everyone in your VRChat instance right now - friends
+  and everyone else - with how long they've been there, plus who left
+  recently. Poke friends or add new people from there. Soul reads this from
+  VRChat's log on this PC, so it works while you're playing.
+
+AVATAR SEARCH
+- Avatars -> Search: search public avatars by name or creator, then wear
+  them, add them to your favorites or open their details. Uses avtrDB, a
+  community avatar database (VRChat doesn't allow searching other people's
+  avatars). Turn it on/off in Settings -> Avatar IDs.
+
+VR POP-UP: WHERE THEY ARE + POKE
+- Alerts about a friend (online, poked you, invites) show where they are and
+  how full it is, with a Poke button you click with your controller laser.
+  While a clickable alert shows (up to 9 s) your controller points at Soul.
+  Turn it off in Settings -> VR -> "Poke from the VR pop-up".
 
 MESSAGES
 - Click 💬 on a friend (or "Message" on their profile) to send them a short

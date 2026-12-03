@@ -66,6 +66,11 @@ export async function runOverlayChild(port: number, dataDir: string) {
       show: fn(ovT, 43, [V.u64], V.i32),
       hide: fn(ovT, 44, [V.u64], V.i32),
       raw: fn(ovT, 62, [V.u64, V.ptr, V.u32, V.u32, V.u32], V.i32),
+      // clicking with the controller laser (positions from Valve's openvr_capi.h, IVROverlay_028)
+      flag: fn(ovT, 11, [V.u64, V.u32, V.bool], V.i32),
+      pollEvent: fn(ovT, 48, [V.u64, V.ptr, V.u32], V.bool),
+      inputMethod: fn(ovT, 50, [V.u64, V.u32], V.i32),
+      mouseScale: fn(ovT, 52, [V.u64, V.ptr], V.i32),
     };
     const make = (key: string, name: string) => {
       const h = new BigUint64Array(1);
@@ -76,7 +81,11 @@ export async function runOverlayChild(port: number, dataDir: string) {
     const wrist = make("soul.wrist." + process.pid, "Soul — friends");
     const hud = make("soul.hud." + process.pid, "Soul — alerts");
     ov.width(wrist, 1); ov.width(hud, 1); ov.sort(hud, 10);
-    const state: any = { wrist: { ver: -1, shown: false }, hud: { ver: -1, shown: false }, hand: "left", wristOn: true, hudOn: true };
+    const state: any = { wrist: { ver: -1, shown: false }, hud: { ver: -1, shown: false, w: 0, h: 0, click: false }, hand: "left", wristOn: true, hudOn: true };
+    // the alert pop-up can be clicked (Poke button). Laser mode is only switched on while a clickable alert shows.
+    try { ov.inputMethod(hud, 1 /* VROverlayInputMethod_Mouse */); } catch (e) { log(e); }
+    const MAKE_INTERACTIVE = 1 << 16; // VROverlayFlags_MakeOverlaysInteractiveIfVisible
+    const oev = new Uint8Array(64); // sizeof(VREvent_t) on Windows; mouse x/y are floats at bytes 16 and 20
     const base = `http://127.0.0.1:${port}`;
     const ev = new Uint8Array(64);
     let quit = false;
@@ -88,6 +97,16 @@ export async function runOverlayChild(port: number, dataDir: string) {
     while (!quit) {
       // SteamVR events: leave cleanly when SteamVR quits
       while (sys.poll(ptr(ev), 64)) { const type = new DataView(ev.buffer).getUint32(0, true); if (type === 700) { try { sys.ackQuit(); } catch {} shutdown(); } }
+      // laser clicks on the alert pop-up
+      try {
+        while (ov.pollEvent(hud, ptr(oev), 64)) {
+          const dv = new DataView(oev.buffer), type = dv.getUint32(0, true);
+          if (type === 302 /* VREvent_MouseButtonUp */ && state.hud.click) {
+            const x = dv.getFloat32(16, true), y = state.hud.h - dv.getFloat32(20, true); // SteamVR's mouse y starts at the bottom
+            fetch(`${base}/api/overlay/click`, { method: "POST", body: JSON.stringify({ which: "hud", x, y }) }).catch(() => {});
+          }
+        }
+      } catch (e) { log(e); }
       try {
         if (tick % 10 === 0) {
           const c = await fetch(`${base}/api/overlay/cfg`).then((r) => r.json());
@@ -102,6 +121,10 @@ export async function runOverlayChild(port: number, dataDir: string) {
             const w = +r.headers.get("x-w")!, hh = +r.headers.get("x-h")!;
             const buf = new Uint8Array(await r.arrayBuffer());
             if (buf.length === w * hh * 4) ov.raw(h, ptr(buf), w, hh, 4);
+            if (which === "hud") {
+              state.hud.w = w; state.hud.h = hh; state.hud.click = r.headers.get("x-click") === "1";
+              try { ov.mouseScale(hud, ptr(new Float32Array([w, hh]))); ov.flag(hud, MAKE_INTERACTIVE, state.hud.click); } catch (e) { log(e); }
+            }
             state[which].ver = +r.headers.get("x-ver")!;
             state[which].until = +r.headers.get("x-until")! || 0;
           } else if (r.status === 304) { /* unchanged */ }
@@ -111,7 +134,7 @@ export async function runOverlayChild(port: number, dataDir: string) {
             if (dev !== 0xffffffff) ov.relative(h, dev, ptr(WRIST[state.hand as "left" | "right"]));
           } else ov.relative(h, 0, ptr(HUD));
           if (visible && !state[which].shown) { ov.show(h); state[which].shown = true; }
-          if (!visible && state[which].shown) { ov.hide(h); state[which].shown = false; }
+          if (!visible && state[which].shown) { ov.hide(h); state[which].shown = false; if (which === "hud") try { ov.flag(hud, MAKE_INTERACTIVE, false); } catch {} }
         }
       } catch (e: any) {
         // main Soul went away -> close too

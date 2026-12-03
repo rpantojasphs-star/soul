@@ -371,6 +371,7 @@ nav .logo+.navlabel{padding-top:6px}
     <div class="logo"><svg class="ghost" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"> <defs> <linearGradient id="gb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3dcff"/></linearGradient> </defs> <g transform="rotate(-8 128 132)"> <path d="M52 132 C30 120 22 100 30 88 C40 96 50 104 62 108 Z" fill="url(#gb)" stroke="#2b2342" stroke-width="7" stroke-linejoin="round"/> <path d="M204 140 C226 136 238 120 236 104 C224 110 212 116 196 118 Z" fill="url(#gb)" stroke="#2b2342" stroke-width="7" stroke-linejoin="round"/> <path d="M56 214 L56 112 C56 62 88 30 130 30 C172 30 202 62 202 112 L202 214 C192 232 178 232 170 216 C162 232 146 234 138 216 C130 234 114 234 106 216 C98 232 82 232 74 216 C68 228 58 228 56 214 Z" fill="url(#gb)" stroke="#2b2342" stroke-width="8" stroke-linejoin="round"/> <circle cx="104" cy="104" r="24" fill="#fff" stroke="#2b2342" stroke-width="6"/> <circle cx="160" cy="98" r="19" fill="#fff" stroke="#2b2342" stroke-width="6"/> <circle cx="112" cy="112" r="11" fill="#2b2342"/> <circle cx="154" cy="92" r="9" fill="#2b2342"/> <circle cx="116" cy="108" r="3.5" fill="#fff"/> <circle cx="157" cy="89" r="3" fill="#fff"/> <ellipse cx="82" cy="140" rx="12" ry="7" fill="#ff8fb8" opacity=".75"/> <ellipse cx="180" cy="134" rx="11" ry="6.5" fill="#ff8fb8" opacity=".75"/> <path d="M108 140 C116 166 156 164 164 136 Z" fill="#2b2342" stroke="#2b2342" stroke-width="6" stroke-linejoin="round"/> <path d="M128 152 C128 172 152 176 154 154 C146 150 136 150 128 152 Z" fill="#ff6b9a" stroke="#2b2342" stroke-width="5" stroke-linejoin="round"/> <path d="M141 154 L142 166" stroke="#d94a7a" stroke-width="3" stroke-linecap="round"/> </g> </svg><span>Soul</span></div>
     <div class="navlabel">Social</div>
     <button data-v="friends"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.8.7 3 2.4 3.5 5.2"/></svg>Friends<span class="count" id="c-online" hidden></span></button>
+    <button data-v="lobby"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3"/><circle cx="5" cy="10" r="2.2"/><circle cx="19" cy="10" r="2.2"/><path d="M6.5 19c.6-3 2.8-4.7 5.5-4.7s4.9 1.7 5.5 4.7M1.5 18c.4-2 1.6-3.2 3.3-3.4M22.5 18c-.4-2-1.6-3.2-3.3-3.4"/></svg>Lobby<span class="count" id="lobby-n"></span></button>
     <button data-v="people"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.8-3.6 3.4-5.5 6.5-5.5 1.3 0 2.5.3 3.5.9"/><circle cx="17.5" cy="16.5" r="3"/><path d="M21.5 20.5l-1.8-1.8"/></svg>People</button>
     <button data-v="notifications"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>Notifications</button>
     <button data-v="feed"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h3l2.5-6 5 12 2.5-6h3"/></svg>Feed</button>
@@ -494,7 +495,7 @@ const saveTheme = debounce(() => {
 function setTheme(patch) { Object.assign(theme, patch); applyTheme(); saveTheme(); }
 
 // ================= navigation =================
-const TITLES = { friends: "Friends", people: "People", notifications: "Notifications", feed: "Feed", friendlog: "Friend Log", explore: "Explore Worlds", worlds: "My Worlds", groups: "Groups", photos: "Photos", avatars: "Avatars", profile: "My Profile", theme: "Theme", settings: "Settings" };
+const TITLES = { friends: "Friends", lobby: "Lobby", people: "People", notifications: "Notifications", feed: "Feed", friendlog: "Friend Log", explore: "Explore Worlds", worlds: "My Worlds", groups: "Groups", photos: "Photos", avatars: "Avatars", profile: "My Profile", theme: "Theme", settings: "Settings" };
 function go(v) {
   S.view = v; prefs.view = v; savePrefs();
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
@@ -1356,6 +1357,39 @@ window.sendChatMsg = async () => {
   inp.value = ""; $("#chat-n").textContent = 64; inp.focus(); await loadChat(true); loadSlots();
 };
 
+// ================= lobby: who's in your instance =================
+const dur = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`; };
+VIEWS.lobby = async () => {
+  const L = await api("/api/lobby").catch(() => ({ inWorld: false }));
+  if (S.view !== "lobby") return;
+  $("#lobby-n").textContent = L.inWorld ? L.here : ""; $("#lobby-n").hidden = !L.inWorld;
+  if (!L.inWorld) {
+    $("#view").innerHTML = `<div class="empty glass" style="text-align:center"><div style="font-size:34px">🏠</div><div style="margin-top:6px">You're not in a VRChat world right now.</div>
+      <div class="muted small" style="margin-top:6px">When you join one, everyone in your lobby shows up here — friends and everyone else — with when they joined. Soul reads this from VRChat's log on this PC.</div></div>`;
+    return;
+  }
+  const loc = parseLoc(L.location), q = (S.q || "").toLowerCase();
+  const ppl = L.players.filter((p) => !q || p.name.toLowerCase().includes(q));
+  const nf = L.players.filter((p) => p.friend).length;
+  const card = (p) => {
+    nameHint.set(p.id, { name: p.name, thumb: p.pic });
+    const act = p.friend ? `<button class="btn icon" title="Poke ${esc(p.name)}" onclick="event.stopPropagation();pokeClick(event,'${esc(p.id)}','${esc(jsq(p.name))}')">👉</button>`
+      : p.id && !ppl.sent?.has?.(p.id) ? `<button class="btn" style="padding:5px 10px" onclick="event.stopPropagation();friendAction('${esc(p.id)}','add','${esc(jsq(p.name))}')">+ Add</button>` : "";
+    return `<div class="fcard glass" ${p.id ? `onclick="openUser('${esc(p.id)}')"` : ""}>
+      <div class="avwrap">${avatar(p.name, p.pic)}${p.friend && p.status ? `<span class="sdot" style="background:var(${STATUS[p.status] || "--s-active"})"></span>` : ""}</div>
+      <div class="info"><div class="name" style="color:${p.trust ? trustVar(p.trust) : "var(--text)"}">${p.fav ? "★ " : ""}${esc(p.name)}${p.friend ? ` <span class="pbadge on" style="font-size:10.5px;padding:2px 7px">Friend</span>` : ""}</div>
+        <div class="sub">${p.statusText ? esc(p.statusText) + " · " : ""}here ${dur(Date.now() - new Date(p.since))}${p.pronouns ? " · " + esc(p.pronouns) : ""}</div></div>${act}</div>`;
+  };
+  $("#view").innerHTML = `<div class="glass" style="padding:16px 18px;margin-bottom:14px;display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+      <div style="flex:1;min-width:220px"><div class="name" style="font-size:20px">${esc(L.worldName || "This world")}</div>
+        <div class="sub">${[loc.label && esc(loc.label), "you've been here " + dur(Date.now() - new Date(L.since))].filter(Boolean).join(" · ")}</div></div>
+      <div style="text-align:right"><div style="font-size:26px;font-weight:800">👥 ${L.here}${L.capacity ? `<span class="muted" style="font-size:16px;font-weight:600"> / ${L.capacity}</span>` : ""}</div>
+        <div class="muted small">${nf ? `${nf} friend${nf > 1 ? "s" : ""} here` : "no friends here yet"}</div></div></div>
+    ${ppl.length ? `<div class="grid">${ppl.map(card).join("")}</div>` : `<div class="empty glass">${q ? "Nobody here matches that." : "It's just you here right now."}</div>`}
+    ${L.left?.length ? `<h2 style="margin-top:22px">Left recently</h2><div class="rows glass">${L.left.slice(0, 10).map((x) => `<div class="row" ${x.id ? `style="cursor:pointer" onclick="openUser('${esc(x.id)}')"` : ""}><div class="body small">${esc(x.name)}</div><div class="muted small">${ago(x.at)}${x.time ? " · stayed " + dur(+x.time) : ""}</div></div>`).join("")}</div>` : ""}`;
+};
+setInterval(() => { if (S.view === "lobby" && !document.hidden && !$("#modal").classList.contains("open")) VIEWS.lobby(); else api("/api/lobby").then((L) => { const b = $("#lobby-n"); if (b) { b.textContent = L.inWorld ? L.here : ""; b.hidden = !L.inWorld; } }).catch(() => {}); }, 8000);
+
 // ================= people search =================
 const ppl = { q: null, rows: [], off: 0, more: false, sent: new Set() };
 VIEWS.people = async (fresh) => {
@@ -1606,22 +1640,39 @@ window.answerFR = async (id, accept, name) => {
 VIEWS.avatars = async () => {
   if (!VRC.loggedIn) { $("#view").innerHTML = `<div class="empty glass">Sign in to VRChat to see and switch your avatars.</div>`; return; }
   const tab = prefs.avTab || "favorites", q = S.q.toLowerCase();
-  const tabs = [["favorites", "★ Favorites"], ["uploads", "My uploads"], ["worn", "Recently worn"]];
-  let list = [];
-  if (tab === "favorites") list = await api("/api/vrc/avatars/favorites");
+  const tabs = [["search", "🔎 Search"], ["favorites", "★ Favorites"], ["uploads", "My uploads"], ["worn", "Recently worn"]];
+  const tabBar = `<div class="toolbar"><div class="chips">${tabs.map(([k, l]) => `<button class="chip ${tab === k ? "on" : ""}" onclick="prefs.avTab='${k}';savePrefs();render()">${l}</button>`).join("")}</div></div>`;
+  $("#q").placeholder = tab === "search" ? "Search public avatars by name or creator…" : "Search…";
+  let list = [], extra = "";
+  if (tab === "search") {
+    const raw = (S.q || "").trim();
+    if (raw.length < 2) { $("#view").innerHTML = tabBar + `<div class="empty glass" style="text-align:center"><div style="font-size:34px">🔎</div><div style="margin-top:6px">Type an avatar name (or its creator) in the search bar above.</div>
+      <div class="muted small" style="margin-top:6px">Searches public avatars in avtrDB, a community avatar database — VRChat itself doesn't let anyone search other people's avatars.</div></div>`; return; }
+    // wait until typing pauses so we don't search on every letter
+    const my = (S.avSearchSeq = (S.avSearchSeq || 0) + 1); await new Promise((r) => setTimeout(r, 450)); if (my !== S.avSearchSeq || S.view !== "avatars") return;
+    $("#view").innerHTML = tabBar + `<div class="muted">Searching avatars for “${esc(raw)}”…</div>`;
+    const r = await api("/api/avatars/search?q=" + encodeURIComponent(raw)).catch(() => ({ error: "Couldn't reach Soul." }));
+    if (my !== S.avSearchSeq || S.view !== "avatars") return;
+    if (r.needsDb) { $("#view").innerHTML = tabBar + `<div class="empty glass" style="text-align:center"><div>Avatar search uses <b>avtrDB</b>, a community database of public avatars — VRChat doesn't let anyone search other people's avatars.</div>
+      <div class="muted small" style="margin:6px 0 12px">Turning it on sends what you search for (and avatar names when you look up IDs) to avtrdb.com. You can turn it off in Settings → Avatar IDs.</div>
+      <button class="btn primary" onclick="postJ('/api/avdb',{enabled:true}).then(render)">Turn on avatar search</button></div>`; return; }
+    if (r.error && !r.results?.length) { $("#view").innerHTML = tabBar + `<div class="empty glass">${esc(r.error)}</div>`; return; }
+    list = (r.results || []).map((a) => ({ ...a, status: "public", search: true }));
+    extra = list.length ? `<span class="muted small">${list.length} public avatar${list.length > 1 ? "s" : ""}${r.source ? " · from " + esc(r.source) : ""}</span>` : "";
+  } else if (tab === "favorites") list = await api("/api/vrc/avatars/favorites");
   else if (tab === "uploads") list = await api("/api/vrc/avatars");
   else list = (await api("/api/avatars/worn")).map((a) => ({ id: a.id, name: a.name || a.id, author: a.author, thumb: a.thumb, sub: `worn ${fmtDur(a.time)} · ${ago(a.at)}` }));
   if (list.error) { $("#view").innerHTML = `<div class="empty glass">${esc(list.error)}</div>`; return; }
   const favIds = tab === "favorites" ? new Set(list.map((a) => a.id)) : new Set((await api("/api/vrc/avatars/favorites").catch(() => [])).map?.((a) => a.id) || []);
-  const shown = list.filter((a) => !q || (a.name + " " + (a.author || "")).toLowerCase().includes(q));
-  $("#view").innerHTML = `<div class="toolbar"><div class="chips">${tabs.map(([k, l]) => `<button class="chip ${tab === k ? "on" : ""}" onclick="prefs.avTab='${k}';savePrefs();render()">${l}</button>`).join("")}</div><span class="muted small" style="margin-left:auto">${shown.length} avatars · type in search to filter</span></div>
+  const shown = tab === "search" ? list : list.filter((a) => !q || (a.name + " " + (a.author || "")).toLowerCase().includes(q));
+  $("#view").innerHTML = `<div class="toolbar"><div class="chips">${tabs.map(([k, l]) => `<button class="chip ${tab === k ? "on" : ""}" onclick="prefs.avTab='${k}';savePrefs();render()">${l}</button>`).join("")}</div><span class="muted small" style="margin-left:auto">${tab === "search" ? extra : `${shown.length} avatars · type in search to filter`}</span></div>
     <div class="wgrid">${shown.map((a) => `<div class="glass" style="padding:10px">
-      <img src="${proxied(a.thumb || "")}" loading="lazy" onerror="this.style.opacity=0" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;display:block;background:rgba(255,255,255,.05);cursor:zoom-in" onclick="zoomImg('${proxied(a.image || a.thumb || "")}')">
+      <img src="${proxied(a.thumb || "")}" loading="lazy" onerror="this.style.opacity=0" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;display:block;background:rgba(255,255,255,.05);cursor:${a.id?.startsWith("avtr_") ? "pointer" : "zoom-in"}" ${a.id?.startsWith("avtr_") ? `title="Avatar details" onclick="openAvatar('${esc(jsq(a.image || a.thumb || ""))}','${esc(a.id)}',{name:'${esc(jsq(a.name || ""))}'})"` : `onclick="zoomImg('${proxied(a.image || a.thumb || "")}')"`}>
       <div style="display:flex;gap:6px;align-items:flex-start;margin-top:8px"><div style="min-width:0;flex:1"><div class="name ellip">${esc(a.name)}</div>
         <div class="sub">${a.sub ? esc(a.sub) : [a.author && "by " + esc(a.author), a.status && (a.status === "public" ? "Public" : "Private"), a.platforms?.length && a.platforms.map((p) => ({ standalonewindows: "PC", android: "Quest", ios: "iOS" })[p] || p).join("/")].filter(Boolean).join(" · ")}</div></div>
         ${a.id?.startsWith("avtr_") ? `<button class="star on" style="opacity:1;color:${favIds.has(a.id) ? "#ffc94d" : "var(--muted)"}" title="${favIds.has(a.id) ? "Remove from VRChat favorites" : "Add to VRChat favorites"}" onclick="favAvatar('${esc(a.id)}', ${!favIds.has(a.id)}, '${esc(a.favId || "")}')">${favIds.has(a.id) ? "★" : "☆"}</button>` : ""}</div>
       ${a.id?.startsWith("avtr_") ? `<button class="btn ${a.current ? "" : "primary"}" style="margin-top:8px;width:100%;box-sizing:border-box;text-align:center" ${a.current ? "disabled" : ""} onclick="wearAvatar('${esc(a.id)}','${esc(jsq(a.name))}')">${a.current ? "Wearing now" : "Wear this"}</button>` : ""}
-    </div>`).join("") || `<div class="empty glass">${tab === "favorites" ? "No favorite avatars yet. Star avatars here or in VRChat." : "Nothing here yet."}</div>`}</div>`;
+    </div>`).join("") || `<div class="empty glass">${tab === "search" ? `No public avatars found for “${esc(S.q)}”. Try another name or the creator's name.` : tab === "favorites" ? "No favorite avatars yet. Star avatars here or in VRChat." : "Nothing here yet."}</div>`}</div>`;
 };
 window.favAvatar = async (id, on, favId) => { const r = await postJ("/api/vrc/avatars/fav", { id, on, favId }); toast(r.ok ? (on ? "★ Added to your VRChat favorites" : "Removed from favorites") : r.error); if (r.ok) render(); };
 
@@ -1808,15 +1859,17 @@ async function renderVR() {
     ${tog("hud", "Alerts in front of you", "Pops up for a few seconds when something happens")}
     ${tog("xso", "Also send alerts to XSOverlay")}
     ${tog("ovrt", "Also send alerts to OVR Toolkit")}
+    <div class="setrow"><div><div>Poke from the VR pop-up</div><div class="d">Alerts about a friend show where they are and a Poke button you click with your controller's laser. While one shows (up to 9 s), your controller points at Soul instead of VRChat.</div></div>
+      <input type="checkbox" class="toggle" ${VRS.clickable !== false ? "checked" : ""} onchange="saveVR('clickable', this.checked)"></div>
     <div style="margin-top:10px"><button class="btn" onclick="fetch('/api/vr/test',{method:'POST'});vrHud({title:'Soul VR alerts are working 👻',body:'This is what alerts look like in VR.'})">Send a test VR alert</button></div>`;
 }
 window.saveVR = async (k, v) => { VRS = (await postJ("/api/vr", { [k]: v })).settings; renderVR(); };
 function vrActive() { return S.vr?.steamvr && VRS?.enabled; }
 function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-async function postFrame(which, canvas, showMs) {
+async function postFrame(which, canvas, showMs, hits) {
   const g = canvas.getContext("2d"), d = g.getImageData(0, 0, canvas.width, canvas.height);
-  await fetch("/api/overlay/frame", { method: "POST", headers: { "x-which": which, "x-w": canvas.width, "x-h": canvas.height, "x-show-ms": showMs || 0 }, body: d.data }).catch(() => {});
+  await fetch("/api/overlay/frame", { method: "POST", headers: { "x-which": which, "x-w": canvas.width, "x-h": canvas.height, "x-show-ms": showMs || 0, "x-hits": JSON.stringify(hits || []) }, body: d.data }).catch(() => {});
 }
 async function vrWrist() {
   if (!vrActive() || !VRS.wrist) return;
@@ -1838,15 +1891,51 @@ async function vrWrist() {
   }
   await postFrame("wrist", c, 0);
 }
+// the alert pop-up in VR. Alerts about a friend show where they are, with a Poke button you can click with the laser.
 async function vrHud(a) {
   if (!vrActive() || !VRS.hud) return;
-  const c = document.createElement("canvas"); c.width = 768; c.height = 160; const g = c.getContext("2d");
-  const font = theme.font || "Segoe UI";
-  g.fillStyle = "rgba(" + (cssVar("--panel-rgb") || "24,22,40") + ",0.95)"; roundRect(g, 0, 0, 768, 160, 32); g.fill();
-  g.fillStyle = cssVar("--accent") || "#8b7cff"; roundRect(g, 0, 0, 12, 160, 6); g.fill();
-  g.fillStyle = cssVar("--text") || "#fff"; g.font = `700 36px "${font}"`; g.fillText(String(a.title || "").slice(0, 34), 40, 68);
-  g.fillStyle = cssVar("--muted") || "#aaa"; g.font = `400 26px "${font}"`; g.fillText(String(a.body || "").slice(0, 48), 40, 112);
-  await postFrame("hud", c, 6000);
+  const font = theme.font || "Segoe UI", text = cssVar("--text") || "#fff", muted = cssVar("--muted") || "#aaa", accent = cssVar("--accent") || "#8b7cff";
+  const f = a.uid ? (S.friends || []).find((x) => x.id === a.uid) : null;
+  const clickable = VRS.clickable !== false && f && ["online", "poke", "requestInvite", "invite"].includes(a.kind);
+  let where = "";
+  if (f && f.online) {
+    const L = parseLoc(f.location);
+    if (L.kind === "world") {
+      where = "📍 " + (f.world || L.label || "a world");
+      const inst = await Promise.race([api("/api/vrc/instance?loc=" + encodeURIComponent(f.location)).catch(() => null), new Promise((r) => setTimeout(() => r(null), 1500))]);
+      if (inst && !inst.error && inst.users) where += `  ·  👥 ${inst.users}${inst.capacity ? " / " + inst.capacity : ""}`;
+    } else where = "📍 " + (L.label || (f.location === "private" ? "In a private world" : "Online"));
+  }
+  const H = where || clickable ? 200 : 160, c = document.createElement("canvas"); c.width = 768; c.height = H; const g = c.getContext("2d");
+  g.fillStyle = "rgba(" + (cssVar("--panel-rgb") || "24,22,40") + ",0.95)"; roundRect(g, 0, 0, 768, H, 32); g.fill();
+  g.fillStyle = accent; roundRect(g, 0, 0, 12, H, 6); g.fill();
+  const tw = clickable ? 34 : 48;
+  g.fillStyle = text; g.font = `700 36px "${font}"`; g.fillText(String(a.title || "").slice(0, tw - 14), 40, 66);
+  g.fillStyle = muted; g.font = `400 26px "${font}"`; g.fillText(String(a.body || "").slice(0, tw), 40, 108);
+  if (where) { g.fillStyle = text; g.font = `600 24px "${font}"`; g.fillText(where.slice(0, tw + 4), 40, 156); }
+  const hits = [];
+  if (clickable) {
+    // Poke button
+    const bx = 572, by = 52, bw = 168, bh = 96;
+    g.fillStyle = accent; roundRect(g, bx, by, bw, bh, 26); g.fill();
+    g.fillStyle = cssVar("--on-accent") || "#000"; g.font = `800 30px "${font}"`; g.textAlign = "center"; g.fillText("👉 Poke", bx + bw / 2, by + bh / 2 + 11); g.textAlign = "left";
+    g.fillStyle = muted; g.font = `400 16px "${font}"`; g.textAlign = "center"; g.fillText("point & click", bx + bw / 2, by + bh + 26); g.textAlign = "left";
+    hits.push({ x: bx - 8, y: by - 8, w: bw + 16, h: bh + 16, act: "poke", uid: f.id, name: f.name });
+    // close
+    g.fillStyle = muted; g.font = `600 26px "${font}"`; g.fillText("✕", 736, 34);
+    hits.push({ x: 720, y: 0, w: 48, h: 48, act: "close" });
+  }
+  await postFrame("hud", c, clickable ? 9000 : 6000, hits);
+}
+// feedback after a laser click on the pop-up
+async function vrHudNote(title, body) {
+  if (!vrActive() || !VRS.hud) return;
+  const c = document.createElement("canvas"); c.width = 768; c.height = 120; const g = c.getContext("2d"), font = theme.font || "Segoe UI";
+  g.fillStyle = "rgba(" + (cssVar("--panel-rgb") || "24,22,40") + ",0.95)"; roundRect(g, 0, 0, 768, 120, 30); g.fill();
+  g.fillStyle = cssVar("--accent") || "#8b7cff"; roundRect(g, 0, 0, 12, 120, 6); g.fill();
+  g.fillStyle = cssVar("--text") || "#fff"; g.font = `700 34px "${font}"`; g.fillText(title.slice(0, 36), 40, 56);
+  g.fillStyle = cssVar("--muted") || "#aaa"; g.font = `400 22px "${font}"`; g.fillText(body.slice(0, 56), 40, 94);
+  await postFrame("hud", c, 2500, []);
 }
 setInterval(vrWrist, 3000);
 // ================= window presence =================
@@ -1855,7 +1944,8 @@ function connectPresence() {
   try {
     const ws = new WebSocket(`ws://${location.host}/ws`);
     ws.onclose = () => { if (!S.leaving) setTimeout(connectPresence, 1500); };
-    ws.onmessage = (e) => { try { const m = JSON.parse(e.data); if (m.type === "alert") handleAlert(m.alert); } catch {} };
+    ws.onmessage = (e) => { try { const m = JSON.parse(e.data); if (m.type === "alert") handleAlert(m.alert);
+      if (m.type === "vrclick" && m.act === "poke") { m.ok ? (vrHudNote(`👉 Poked ${m.name}!`, "Sent from VR"), toast(`Poked ${m.name} from VR 👉`)) : vrHudNote("Couldn't poke " + m.name, m.error || ""); } } catch {} };
     S.ws = ws;
   } catch {}
 }
